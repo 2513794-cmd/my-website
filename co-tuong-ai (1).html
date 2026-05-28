@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>象棋 – Cờ Tướng AI</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;700;900&display=swap" rel="stylesheet"/>
+  <style>
+/* ══ Reset ════════════════════════════════════ */
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  font-family:'Noto Serif SC',serif;
+  background:radial-gradient(ellipse at top,#1A0E04 0%,#0A0502 100%);
+  color:#E8D5A3;min-height:100vh;
+  display:flex;justify-content:center;align-items:flex-start;padding:20px;
+}
+
+/* ══ Layout ═══════════════════════════════════ */
+#app{display:flex;gap:20px;align-items:flex-start}
+#board-col{display:flex;flex-direction:column;align-items:center;gap:8px}
+
+/* ══ Title ════════════════════════════════════ */
+#title{text-align:center;margin-bottom:4px}
+#title h1{
+  font-size:32px;font-weight:900;color:#C8922A;letter-spacing:14px;
+  text-shadow:0 2px 14px rgba(200,120,0,.55);
+}
+#title p{font-size:10px;letter-spacing:5px;color:#4A3010;text-transform:uppercase;margin-top:2px}
+
+/* ══ Player Labels ════════════════════════════ */
+.player-label{
+  display:flex;align-items:center;gap:8px;
+  font-size:11px;letter-spacing:3px;font-weight:700;text-transform:uppercase;
+  height:22px;
+}
+.plabel-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+
+/* ══ Board ════════════════════════════════════ */
+#board-wrap{
+  position:relative;border-radius:8px;overflow:hidden;cursor:pointer;
+  box-shadow:0 14px 60px rgba(0,0,0,.85),0 0 0 1px rgba(200,146,42,.25);
+  user-select:none;
+}
+#board-bg{
+  position:absolute;inset:0;
+  background:linear-gradient(148deg,#D9A832 0%,#C49028 20%,#D4A230 40%,#BE8C26 60%,#CCA030 80%,#C09030 100%);
+  z-index:0;
+}
+#board-svg{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+#piece-layer{position:absolute;inset:0;z-index:2}
+
+/* ══ Pieces ═══════════════════════════════════ */
+.piece{
+  position:absolute;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-weight:700;cursor:pointer;
+  transition:transform .12s,box-shadow .12s;
+  font-family:'Noto Serif SC',serif;
+}
+.piece.red{
+  background:radial-gradient(circle at 38% 32%,#E03300,#7A0000);
+  color:#FFD700;border:2.5px solid #FF6B35;
+  box-shadow:0 3px 10px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,140,80,.3);
+}
+.piece.black{
+  background:radial-gradient(circle at 38% 32%,#303030,#060606);
+  color:#E0CCA0;border:2.5px solid #555;
+  box-shadow:0 3px 10px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08);
+}
+.piece.selected{
+  box-shadow:0 0 0 3px #FFD700,0 0 24px rgba(255,215,0,.7)!important;
+  transform:scale(1.14)!important;z-index:20!important;
+}
+.dot{
+  position:absolute;border-radius:50%;
+  background:rgba(255,215,0,.42);border:2px solid rgba(255,215,0,.75);
+  transform:translate(-50%,-50%);pointer-events:none;z-index:5;
+}
+.capture-ring{
+  position:absolute;border-radius:50%;border:3px solid #FFD700;
+  transform:translate(-50%,-50%);pointer-events:none;z-index:5;
+  animation:pulsering .9s infinite;
+}
+@keyframes pulsering{
+  0%,100%{opacity:1;transform:translate(-50%,-50%) scale(1)}
+  50%     {opacity:.4;transform:translate(-50%,-50%) scale(1.1)}
+}
+.last-move-hl{
+  position:absolute;border-radius:50%;
+  background:rgba(255,215,0,.15);pointer-events:none;z-index:3;
+}
+
+/* ══ Sidebar ══════════════════════════════════ */
+#sidebar{width:220px;display:flex;flex-direction:column;gap:11px}
+.card{
+  background:rgba(255,255,255,.04);
+  border:1px solid rgba(200,146,42,.22);
+  border-radius:10px;padding:14px;
+}
+.card-title{
+  font-size:9.5px;letter-spacing:3px;text-transform:uppercase;color:#C8922A;
+  border-bottom:1px solid rgba(200,146,42,.2);padding-bottom:6px;margin-bottom:10px;
+}
+
+/* ══ Status ═══════════════════════════════════ */
+#status-text{font-size:13px;line-height:1.85;min-height:48px;transition:color .3s}
+#status-text.check{color:#FF7755;font-weight:700}
+#status-text.won  {color:#FFD700;font-weight:700;font-size:14px}
+#status-text.lost {color:#FF5533;font-weight:700;font-size:14px}
+#thinking-indicator{
+  display:none;font-size:11px;color:#FFD700;margin-top:4px;
+  animation:blink 1s infinite;
+}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+
+/* ══ Side Selector ════════════════════════════ */
+.side-selector-label{
+  font-size:10px;color:#8A7050;margin-bottom:7px;letter-spacing:1px;
+  display:flex;align-items:center;gap:5px;
+}
+.side-btns{display:flex;gap:7px;margin-bottom:12px}
+.side-btn{
+  flex:1;padding:9px 4px;border-radius:6px;cursor:pointer;
+  font-family:'Noto Serif SC',serif;font-size:12px;font-weight:700;
+  transition:all .2s;border:2px solid transparent;
+  background:rgba(0,0,0,.35);color:#5A4A30;
+  display:flex;flex-direction:column;align-items:center;gap:3px;
+}
+.side-btn .piece-preview{
+  width:32px;height:32px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:14px;font-weight:700;margin-bottom:2px;
+  transition:all .2s;
+}
+.side-btn .piece-label{font-size:10px;letter-spacing:1px}
+
+.side-btn.active-red{
+  background:linear-gradient(160deg,rgba(120,0,0,.6),rgba(80,0,0,.8));
+  border-color:#FF6B35;
+  box-shadow:0 0 16px rgba(200,50,0,.35);
+}
+.side-btn.active-red .piece-preview{
+  background:radial-gradient(circle at 38% 32%,#E03300,#7A0000);
+  color:#FFD700;border:2px solid #FF6B35;
+  box-shadow:0 2px 8px rgba(0,0,0,.5);
+}
+.side-btn.active-red .piece-label{color:#FF9966}
+
+.side-btn.active-black{
+  background:linear-gradient(160deg,rgba(30,30,30,.7),rgba(10,10,10,.9));
+  border-color:#777;
+  box-shadow:0 0 16px rgba(0,0,0,.6);
+}
+.side-btn.active-black .piece-preview{
+  background:radial-gradient(circle at 38% 32%,#303030,#060606);
+  color:#E0CCA0;border:2px solid #777;
+  box-shadow:0 2px 8px rgba(0,0,0,.5);
+}
+.side-btn.active-black .piece-label{color:#B0A090}
+
+.side-btn:hover:not(.active-red):not(.active-black){
+  background:rgba(200,146,42,.08);border-color:rgba(200,146,42,.3);color:#9A8060;
+}
+
+/* Animated flip indicator */
+.flip-badge{
+  font-size:9px;color:#C8922A;letter-spacing:1px;text-align:center;
+  margin-top:-5px;margin-bottom:6px;opacity:0;transition:opacity .4s;
+}
+.flip-badge.show{opacity:1}
+
+/* ══ Controls ═════════════════════════════════ */
+.ctrl-label{
+  display:block;font-size:11px;color:#8A7050;margin-bottom:5px;letter-spacing:1px;
+}
+select{
+  width:100%;background:rgba(0,0,0,.4);border:1px solid rgba(200,146,42,.35);
+  color:#E8D5A3;padding:7px 10px;border-radius:5px;margin-bottom:10px;
+  font-family:'Noto Serif SC',serif;font-size:12px;cursor:pointer;outline:none;
+}
+button{
+  width:100%;padding:9px;border-radius:5px;cursor:pointer;
+  font-family:'Noto Serif SC',serif;font-size:13px;font-weight:700;
+  letter-spacing:1px;transition:all .2s;border:none;
+}
+#btn-new{
+  background:linear-gradient(135deg,#7B0000,#C01800);
+  color:#FFD700;border:1px solid #E05530;margin-bottom:8px;
+}
+#btn-new:hover{
+  background:linear-gradient(135deg,#9B0000,#E02000);
+  box-shadow:0 3px 14px rgba(200,30,0,.45);
+}
+#btn-undo{
+  background:rgba(255,255,255,.05);color:#C8A070;
+  border:1px solid rgba(200,146,42,.3);
+}
+#btn-undo:hover:not(:disabled){background:rgba(200,146,42,.12)}
+#btn-undo:disabled{opacity:.3;cursor:not-allowed}
+.shortcut-hint{font-size:9px;color:#3A2810;text-align:center;margin-top:5px;letter-spacing:.5px}
+
+/* ══ Move History ═════════════════════════════ */
+#history-scroll{
+  max-height:200px;overflow-y:auto;
+  scrollbar-width:thin;scrollbar-color:rgba(200,146,42,.3) transparent;
+}
+#history-list{display:flex;flex-direction:column;gap:3px}
+.history-item{font-size:11px;padding:2px 5px;border-radius:3px;line-height:1.6}
+.history-item.red  {color:#FF9966}
+.history-item.black{color:#9A9080}
+.history-empty{font-size:11px;color:#3A2810;font-style:italic}
+
+/* ══ Piece Legend ═════════════════════════════ */
+#legend-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.legend-item{display:flex;align-items:center;gap:5px;font-size:10px;color:#7A6040}
+.legend-char{font-size:13px;color:#A08060}
+
+/* ══ Flip animation overlay ═══════════════════ */
+#flip-overlay{
+  position:fixed;inset:0;background:rgba(0,0,0,.65);
+  display:flex;align-items:center;justify-content:center;
+  z-index:999;pointer-events:none;opacity:0;transition:opacity .25s;
+}
+#flip-overlay.show{opacity:1}
+#flip-overlay span{font-size:28px;letter-spacing:4px;color:#C8922A;font-weight:900}
+  </style>
+</head>
+<body>
+
+<div id="flip-overlay"><span>↺ Đổi Bàn Cờ…</span></div>
+
+<div id="app">
+  <!-- ── Board column ── -->
+  <div id="board-col">
+    <div id="title">
+      <h1>象棋</h1>
+      <p>Cờ Tướng · AI Engine</p>
+    </div>
+
+    <!-- Top player label (dynamic) -->
+    <div class="player-label" id="label-top">
+      <div class="plabel-dot" id="dot-top"></div>
+      <span id="text-top"></span>
+    </div>
+
+    <div id="board-wrap">
+      <div id="board-bg"></div>
+      <svg id="board-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div id="piece-layer"></div>
+    </div>
+
+    <!-- Bottom player label (dynamic) -->
+    <div class="player-label" id="label-bottom">
+      <div class="plabel-dot" id="dot-bottom"></div>
+      <span id="text-bottom"></span>
+    </div>
+  </div>
+
+  <!-- ── Sidebar ── -->
+  <div id="sidebar">
+
+    <!-- Status card -->
+    <div class="card">
+      <div class="card-title">⚡ Trạng Thái</div>
+      <div id="status-text">Lượt của bạn (Đỏ)</div>
+      <div id="thinking-indicator">⏳ AI đang suy nghĩ…</div>
+    </div>
+
+    <!-- Side selector card -->
+    <div class="card">
+      <div class="card-title">♟ Chọn Quân Chơi</div>
+      <div class="side-btns">
+        <!-- Red side button -->
+        <button class="side-btn active-red" id="btn-side-red" onclick="setPlayerColor('red')">
+          <div class="piece-preview" id="preview-red">帥</div>
+          <div class="piece-label">ĐỎ</div>
+          <div style="font-size:9px;color:#AA6640;letter-spacing:0">先手</div>
+        </button>
+        <!-- Black side button -->
+        <button class="side-btn" id="btn-side-black" onclick="setPlayerColor('black')">
+          <div class="piece-preview" id="preview-black">將</div>
+          <div class="piece-label">ĐEN</div>
+          <div style="font-size:9px;color:#666;letter-spacing:0">後手</div>
+        </button>
+      </div>
+      <div class="flip-badge" id="flip-badge">⇅ Bàn cờ đã xoay 180°</div>
+    </div>
+
+    <!-- Settings card -->
+    <div class="card">
+      <div class="card-title">⚙️ Cài Đặt</div>
+      <label class="ctrl-label" for="difficulty">Độ khó AI:</label>
+      <select id="difficulty">
+        <option value="easy">🟢 Dễ – Ngẫu Nhiên</option>
+        <option value="medium" selected>🟡 Trung Bình – Depth 2</option>
+        <option value="hard">🔴 Khó – Depth 3</option>
+      </select>
+      <button id="btn-new">↺ Ván Mới  [N]</button>
+      <button id="btn-undo" disabled>↩ Undo  [Ctrl+Z]</button>
+      <div class="shortcut-hint">N = Ván mới · Ctrl+Z = Đi lại</div>
+    </div>
+
+    <!-- Legend card -->
+    <div class="card">
+      <div class="card-title">📖 Quân Cờ</div>
+      <div id="legend-grid">
+        <div class="legend-item"><span class="legend-char">帥/將</span>Tướng</div>
+        <div class="legend-item"><span class="legend-char">仕/士</span>Sĩ</div>
+        <div class="legend-item"><span class="legend-char">相/象</span>Tượng</div>
+        <div class="legend-item"><span class="legend-char">傌/馬</span>Mã</div>
+        <div class="legend-item"><span class="legend-char">俥/車</span>Xe</div>
+        <div class="legend-item"><span class="legend-char">砲/炮</span>Pháo</div>
+        <div class="legend-item"><span class="legend-char">兵/卒</span>Tốt</div>
+      </div>
+    </div>
+
+    <!-- History card -->
+    <div class="card" style="flex:1">
+      <div class="card-title">📜 Lịch Sử Nước Đi</div>
+      <div id="history-scroll">
+        <div id="history-list">
+          <div class="history-empty" id="history-empty">Chưa có nước đi…</div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /sidebar -->
+</div><!-- /app -->
+
+<!-- ═══════════════════ JAVASCRIPT ═══════════════════ -->
+<script>
+"use strict";
+
+/* ══════════════════════════════════════════════════
+   §1  CONSTANTS
+══════════════════════════════════════════════════ */
+const ROWS = 10, COLS = 9;
+const SZ   = 56;   // px between intersections
+const PAD  = 36;   // board padding
+const RD   = 23;   // piece radius
+
+const BW = PAD * 2 + (COLS - 1) * SZ;   // 484
+const BH = PAD * 2 + (ROWS - 1) * SZ;   // 576 — wait: 72+504=576? Let me recalc: 72+8*56=72+448=520? No: (ROWS-1)*SZ = 9*56=504; BH=72+504=576. OK
+
+const px = c => PAD + c * SZ;
+const py = r => PAD + r * SZ;
+
+const LABELS = {
+  R_G:"帥",R_A:"仕",R_E:"相",R_H:"傌",R_C:"俥",R_N:"砲",R_P:"兵",
+  B_G:"將",B_A:"士",B_E:"象",B_H:"馬",B_C:"車",B_N:"炮",B_P:"卒",
+};
+const VN_NAME  = { G:"Tướng",A:"Sĩ",E:"Tượng",H:"Mã",C:"Xe",N:"Pháo",P:"Tốt" };
+const COL_LBL  = "abcdefghi";
+const PIECE_VAL = { G:10000,C:900,N:450,H:400,E:200,A:200,P:100 };
+
+
+/* ══════════════════════════════════════════════════
+   §2  PIECE UTILITIES
+══════════════════════════════════════════════════ */
+const getColor  = p => !p ? null : p[0]==="R" ? "red" : "black";
+const getType   = p => p ? p.slice(2) : null;
+const isRed     = p => !!(p && p[0]==="R");
+const inBounds  = (r,c) => r>=0 && r<ROWS && c>=0 && c<COLS;
+
+
+/* ══════════════════════════════════════════════════
+   §3  COORDINATE MAPPING  (board ↔ visual)
+   When boardFlipped=true the board is rotated 180°:
+   Black pieces appear at the bottom for the player.
+══════════════════════════════════════════════════ */
+
+/** Board [r,c] → visual [vr,vc] */
+function toVisual(r, c) {
+  return state.boardFlipped
+    ? [ROWS - 1 - r, COLS - 1 - c]
+    : [r, c];
+}
+
+/** Visual (click) [vr,vc] → board [r,c] */
+function toBoard(vr, vc) {
+  return state.boardFlipped
+    ? [ROWS - 1 - vr, COLS - 1 - vc]
+    : [vr, vc];
+}
+
+
+/* ══════════════════════════════════════════════════
+   §4  BOARD INIT
+══════════════════════════════════════════════════ */
+function initBoard() {
+  const b = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+  const back = ["C","H","E","A","G","A","E","H","C"];
+  back.forEach((t,c) => { b[0][c]="B_"+t; b[9][c]="R_"+t; });
+  b[2][1]="B_N"; b[2][7]="B_N"; b[7][1]="R_N"; b[7][7]="R_N";
+  [0,2,4,6,8].forEach(c => { b[3][c]="B_P"; b[6][c]="R_P"; });
+  return b;
+}
+
+const copyBoard = b => b.map(r => [...r]);
+
+function applyMove(board, [fr,fc], [tr,tc]) {
+  const b = copyBoard(board);
+  b[tr][tc] = b[fr][fc];
+  b[fr][fc] = null;
+  return b;
+}
+
+
+/* ══════════════════════════════════════════════════
+   §5  MOVE GENERATION
+══════════════════════════════════════════════════ */
+function getRawMoves(board, r, c) {
+  const p = board[r]?.[c]; if (!p) return [];
+  const col = getColor(p), tp = getType(p), mv = [];
+  const emp = (r,c) => inBounds(r,c) && !board[r][c];
+  const go  = (r,c) => inBounds(r,c) && getColor(board[r][c]) !== col;
+
+  if (tp === "G") {
+    const [mn,mx] = col==="red" ? [7,9] : [0,2];
+    [[0,1],[0,-1],[1,0],[-1,0]].forEach(([dr,dc]) => {
+      const nr=r+dr, nc=c+dc;
+      if (nr>=mn&&nr<=mx&&nc>=3&&nc<=5&&go(nr,nc)) mv.push([nr,nc]);
+    });
+  }
+  else if (tp === "A") {
+    const [mn,mx] = col==="red" ? [7,9] : [0,2];
+    [[1,1],[1,-1],[-1,1],[-1,-1]].forEach(([dr,dc]) => {
+      const nr=r+dr, nc=c+dc;
+      if (nr>=mn&&nr<=mx&&nc>=3&&nc<=5&&go(nr,nc)) mv.push([nr,nc]);
+    });
+  }
+  else if (tp === "E") {
+    [[2,2],[2,-2],[-2,2],[-2,-2]].forEach(([dr,dc]) => {
+      const nr=r+dr, nc=c+dc; if (!inBounds(nr,nc)) return;
+      if (col==="red"&&nr<5) return;
+      if (col==="black"&&nr>4) return;
+      if (!emp(r+dr/2,c+dc/2)) return;
+      if (go(nr,nc)) mv.push([nr,nc]);
+    });
+  }
+  else if (tp === "H") {
+    [[-1,0,-2,-1],[-1,0,-2,1],[1,0,2,-1],[1,0,2,1],
+     [0,-1,-1,-2],[0,-1,1,-2],[0,1,-1,2],[0,1,1,2]]
+    .forEach(([br,bc,dr,dc]) => {
+      if (!emp(r+br,c+bc)) return;
+      const nr=r+dr, nc=c+dc;
+      if (go(nr,nc)) mv.push([nr,nc]);
+    });
+  }
+  else if (tp === "C") {
+    [[0,1],[0,-1],[1,0],[-1,0]].forEach(([dr,dc]) => {
+      let nr=r+dr, nc=c+dc;
+      while (inBounds(nr,nc)) {
+        if (board[nr][nc]) { if (getColor(board[nr][nc])!==col) mv.push([nr,nc]); break; }
+        mv.push([nr,nc]); nr+=dr; nc+=dc;
+      }
+    });
+  }
+  else if (tp === "N") {
+    [[0,1],[0,-1],[1,0],[-1,0]].forEach(([dr,dc]) => {
+      let nr=r+dr, nc=c+dc, jmp=false;
+      while (inBounds(nr,nc)) {
+        if (!jmp) { if (board[nr][nc]) jmp=true; else mv.push([nr,nc]); }
+        else { if (board[nr][nc]) { if (getColor(board[nr][nc])!==col) mv.push([nr,nc]); break; } }
+        nr+=dr; nc+=dc;
+      }
+    });
+  }
+  else if (tp === "P") {
+    const fwd     = col==="red" ? -1 : 1;
+    const crossed = col==="red" ? r<=4 : r>=5;
+    if (go(r+fwd,c)) mv.push([r+fwd,c]);
+    if (crossed) {
+      if (go(r,c-1)) mv.push([r,c-1]);
+      if (go(r,c+1)) mv.push([r,c+1]);
+    }
+  }
+  return mv;
+}
+
+
+/* ══════════════════════════════════════════════════
+   §6  CHECK DETECTION
+══════════════════════════════════════════════════ */
+function findGeneral(board, color) {
+  const t = color==="red" ? "R_G" : "B_G";
+  for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++) if (board[r][c]===t) return [r,c];
+  return null;
+}
+
+function isInCheck(board, color) {
+  const gen = findGeneral(board, color); if (!gen) return true;
+  const [gr,gc2] = gen, opp = color==="red"?"black":"red";
+  for (let r=0;r<ROWS;r++)
+    for (let c=0;c<COLS;c++)
+      if (getColor(board[r][c])===opp)
+        if (getRawMoves(board,r,c).some(([mr,mc])=>mr===gr&&mc===gc2)) return true;
+  // Flying general
+  const og = findGeneral(board,opp);
+  if (og && og[1]===gc2) {
+    const [ogr]=og, lo=Math.min(gr,ogr), hi=Math.max(gr,ogr);
+    let blocked=false;
+    for (let r=lo+1;r<hi;r++) if (board[r][gc2]){blocked=true;break;}
+    if (!blocked) return true;
+  }
+  return false;
+}
+
+function getValidMoves(board,r,c) {
+  const color=getColor(board[r]?.[c]); if (!color) return [];
+  return getRawMoves(board,r,c).filter(([nr,nc])=>
+    !isInCheck(applyMove(board,[r,c],[nr,nc]),color)
+  );
+}
+
+function getAllMoves(board,color) {
+  const mv=[];
+  for (let r=0;r<ROWS;r++)
+    for (let c=0;c<COLS;c++)
+      if (getColor(board[r][c])===color)
+        getValidMoves(board,r,c).forEach(to=>mv.push({from:[r,c],to}));
+  return mv;
+}
+
+
+/* ══════════════════════════════════════════════════
+   §7  AI — MINIMAX + ALPHA-BETA PRUNING
+══════════════════════════════════════════════════ */
+function evalBoard(board) {
+  let s=0;
+  for (let r=0;r<ROWS;r++)
+    for (let c=0;c<COLS;c++) {
+      const p=board[r][c];
+      if (p) s+=(isRed(p)?1:-1)*(PIECE_VAL[getType(p)]||0);
+    }
+  return s;
+}
+
+function minimax(board,depth,alpha,beta,isMax) {
+  if (depth===0) return evalBoard(board);
+  const color=isMax?"red":"black", moves=getAllMoves(board,color);
+  if (!moves.length) return isMax?-9999:9999;
+  if (isMax) {
+    let best=-Infinity;
+    for (const {from:f,to:t} of moves) {
+      best=Math.max(best,minimax(applyMove(board,f,t),depth-1,alpha,beta,false));
+      alpha=Math.max(alpha,best); if (beta<=alpha) break;
+    }
+    return best;
+  } else {
+    let best=Infinity;
+    for (const {from:f,to:t} of moves) {
+      best=Math.min(best,minimax(applyMove(board,f,t),depth-1,alpha,beta,true));
+      beta=Math.min(beta,best); if (beta<=alpha) break;
+    }
+    return best;
+  }
+}
+
+function getBestMove(board,color,diff) {
+  const moves=getAllMoves(board,color); if (!moves.length) return null;
+  if (diff==="easy") return moves[Math.floor(Math.random()*moves.length)];
+  const depth=diff==="medium"?2:3, isMax=color==="red";
+  let bm=null, bv=isMax?-Infinity:Infinity;
+  for (const m of moves) {
+    const v=minimax(applyMove(board,m.from,m.to),depth-1,-Infinity,Infinity,!isMax);
+    if (isMax?v>bv:v<bv){bv=v;bm=m;}
+  }
+  return bm;
+}
+
+
+/* ══════════════════════════════════════════════════
+   §8  GAME STATE
+══════════════════════════════════════════════════ */
+const state = {
+  board:        initBoard(),
+  selected:     null,       // [r,c] or null
+  validMoves:   [],         // [[r,c],…]
+  turn:         "red",      // always "red" starts (Xiangqi rule)
+  gameOver:     null,
+  aiThinking:   false,
+  playerColor:  "red",      // "red" | "black" — which side the human plays
+  boardFlipped: false,      // true when player chose Black
+  history:      [],         // [{board, lastMove}] for undo
+  lastMove:     null,       // [{r,c},{r,c}]
+};
+
+// Derived: which color is the AI?
+const aiColor = () => state.playerColor === "red" ? "black" : "red";
+
+
+/* ══════════════════════════════════════════════════
+   §9  RENDERING
+══════════════════════════════════════════════════ */
+
+/** Draw grid lines, palace X, corner marks, river text (runs once) */
+function drawBoardLines() {
+  const svg = document.getElementById("board-svg");
+  svg.setAttribute("viewBox", `0 0 ${BW} ${BH}`);
+  const lc = "#7B4A1A";
+  let s = "";
+
+  // Grid lines
+  for (let r=0;r<ROWS;r++)
+    s+=`<line x1="${px(0)}" y1="${py(r)}" x2="${px(COLS-1)}" y2="${py(r)}" stroke="${lc}" stroke-width=".9"/>`;
+  for (let c=0;c<COLS;c++)
+    s+=`<line x1="${px(c)}" y1="${py(0)}" x2="${px(c)}" y2="${py(ROWS-1)}" stroke="${lc}" stroke-width=".9"/>`;
+
+  // Palace X
+  [[3,0,5,2],[5,0,3,2],[3,7,5,9],[5,7,3,9]].forEach(([c1,r1,c2,r2])=>
+    s+=`<line x1="${px(c1)}" y1="${py(r1)}" x2="${px(c2)}" y2="${py(r2)}" stroke="${lc}" stroke-width=".9"/>`
+  );
+
+  // L-shaped corner marks
+  [[2,1],[2,7],[7,1],[7,7],[3,0],[3,2],[3,4],[3,6],[3,8],[6,0],[6,2],[6,4],[6,6],[6,8]]
+  .forEach(([mr,mc])=>{
+    const [mx,my,d,g]=[px(mc),py(mr),8,3];
+    if (mc>0){
+      s+=`<path d="M${mx-d},${my-g}H${mx-g}V${my-d}" stroke="${lc}" stroke-width=".8" fill="none"/>`;
+      s+=`<path d="M${mx-d},${my+g}H${mx-g}V${my+d}" stroke="${lc}" stroke-width=".8" fill="none"/>`;
+    }
+    if (mc<COLS-1){
+      s+=`<path d="M${mx+g},${my-d}V${my-g}H${mx+d}" stroke="${lc}" stroke-width=".8" fill="none"/>`;
+      s+=`<path d="M${mx+g},${my+d}V${my+g}H${mx+d}" stroke="${lc}" stroke-width=".8" fill="none"/>`;
+    }
+  });
+
+  // River text
+  const ry=(py(4)+py(5))/2;
+  s+=`<text x="${px(1)}" y="${ry+8}" font-family="'Noto Serif SC',serif" font-size="17" fill="#8B5A0F" font-weight="bold" letter-spacing="9">楚 河</text>`;
+  s+=`<text x="${px(4)+8}" y="${ry+8}" font-family="'Noto Serif SC',serif" font-size="17" fill="#8B5A0F" font-weight="bold" letter-spacing="9">漢 界</text>`;
+
+  svg.innerHTML = s;
+}
+
+/** Render pieces, move dots, and highlights */
+function renderPieces() {
+  const layer = document.getElementById("piece-layer");
+  let html = "";
+
+  // Last-move highlights
+  if (state.lastMove) {
+    state.lastMove.forEach(({r,c}) => {
+      const [vr,vc] = toVisual(r,c);
+      html += `<div class="last-move-hl"
+                    style="left:${px(vc)-RD}px;top:${py(vr)-RD}px;
+                           width:${RD*2}px;height:${RD*2}px;"></div>`;
+    });
+  }
+
+  // Valid-move indicators
+  state.validMoves.forEach(([mr,mc]) => {
+    const [vr,vc] = toVisual(mr,mc);
+    if (state.board[mr][mc]) {
+      html += `<div class="capture-ring"
+                    style="left:${px(vc)}px;top:${py(vr)}px;
+                           width:${RD*2}px;height:${RD*2}px;"></div>`;
+    } else {
+      html += `<div class="dot"
+                    style="left:${px(vc)}px;top:${py(vr)}px;
+                           width:14px;height:14px;"></div>`;
+    }
+  });
+
+  // Pieces
+  for (let r=0;r<ROWS;r++) {
+    for (let c=0;c<COLS;c++) {
+      const p = state.board[r][c]; if (!p) continue;
+      const [vr,vc]  = toVisual(r,c);
+      const color    = getColor(p);
+      const isSel    = state.selected && state.selected[0]===r && state.selected[1]===c;
+      html += `<div class="piece ${color}${isSel?" selected":""}"
+                    data-r="${r}" data-c="${c}"
+                    style="left:${px(vc)-RD}px;top:${py(vr)-RD}px;
+                           width:${RD*2}px;height:${RD*2}px;
+                           font-size:${Math.round(RD*.88)}px;">
+                 ${LABELS[p]}
+               </div>`;
+    }
+  }
+  layer.innerHTML = html;
+}
+
+/** Update status text, button states, player labels */
+function updateUI() {
+  const statusEl = document.getElementById("status-text");
+  const thinkEl  = document.getElementById("thinking-indicator");
+  const undoBtn  = document.getElementById("btn-undo");
+
+  // Status
+  if (state.gameOver) {
+    statusEl.textContent = state.gameOver;
+    statusEl.className   = state.gameOver.includes("thắng")&&state.gameOver.includes("Bạn")?"won":"lost";
+    thinkEl.style.display="none";
+  } else if (state.aiThinking) {
+    statusEl.textContent  = "Lượt: AI đang xử lý…";
+    statusEl.className    = "";
+    thinkEl.style.display = "block";
+  } else {
+    thinkEl.style.display = "none";
+    const isPlayerTurn = state.turn === state.playerColor;
+    const chk = isInCheck(state.board, state.turn);
+    if (isPlayerTurn) {
+      const sideLabel = state.playerColor==="red" ? "Đỏ" : "Đen";
+      statusEl.textContent = chk ? `⚠️ Chiếu tướng! (${sideLabel})` : `Lượt của bạn (${sideLabel})`;
+      statusEl.className   = chk ? "check" : "";
+    } else {
+      const aiLabel = aiColor()==="red"?"Đỏ":"Đen";
+      statusEl.textContent = `Lượt AI (${aiLabel})`;
+      statusEl.className   = "";
+    }
+  }
+
+  // Undo button
+  undoBtn.disabled = state.history.length < 2 || state.aiThinking || !!state.gameOver;
+
+  // Player labels (top & bottom of board)
+  updatePlayerLabels();
+}
+
+/** Update the ▲ top and ▼ bottom player labels based on side & flip */
+function updatePlayerLabels() {
+  const flipped = state.boardFlipped;
+
+  // Top label = the side visually at the top
+  const topColor    = flipped ? "red"   : "black";
+  const bottomColor = flipped ? "black" : "red";
+
+  const isTopAI    = topColor    !== state.playerColor;
+  const isBottomAI = bottomColor !== state.playerColor;
+
+  const topLabel    = colorLabel(topColor,    isTopAI);
+  const bottomLabel = colorLabel(bottomColor, isBottomAI);
+
+  document.getElementById("text-top").textContent    = "▲ " + topLabel;
+  document.getElementById("text-bottom").textContent = "▼ " + bottomLabel;
+  document.getElementById("dot-top").style.background    = topColor==="red"?"#CC2200":"#222";
+  document.getElementById("dot-bottom").style.background = bottomColor==="red"?"#CC2200":"#222";
+  document.getElementById("dot-top").style.border         = `1.5px solid ${topColor==="red"?"#FF6B35":"#666"}`;
+  document.getElementById("dot-bottom").style.border      = `1.5px solid ${bottomColor==="red"?"#FF6B35":"#666"}`;
+  document.getElementById("label-top").style.color    = isTopAI    ? "#555" : "#C8922A";
+  document.getElementById("label-bottom").style.color = isBottomAI ? "#555" : "#C8922A";
+}
+
+function colorLabel(color, isAI) {
+  const cn = color==="red" ? "Đỏ" : "Đen";
+  return isAI ? `${cn} (AI)` : `${cn} (Bạn)`;
+}
+
+/** Update side-selector buttons UI */
+function updateSideButtons() {
+  const btnRed   = document.getElementById("btn-side-red");
+  const btnBlack = document.getElementById("btn-side-black");
+  btnRed.className   = "side-btn " + (state.playerColor==="red"   ? "active-red"   : "");
+  btnBlack.className = "side-btn " + (state.playerColor==="black" ? "active-black" : "");
+  document.getElementById("flip-badge").className =
+    "flip-badge" + (state.boardFlipped ? " show" : "");
+}
+
+/** Append one entry to history panel */
+function addMoveHistory(piece,fr,fc,tr,tc,color,captured) {
+  const placeholder = document.getElementById("history-empty");
+  if (placeholder) placeholder.remove();
+  const list  = document.getElementById("history-list");
+  const label = LABELS[piece], vn=VN_NAME[getType(piece)]||"";
+  const text  = `${label}(${vn}) ${COL_LBL[fc]}${fr+1}→${COL_LBL[tc]}${tr+1}${captured?" ✕":""}`;
+  const div   = document.createElement("div");
+  div.className   = `history-item ${color}`;
+  div.textContent = `${state.history.length}. ${text}`;
+  list.appendChild(div);
+  document.getElementById("history-scroll").scrollTop = 9999;
+}
+
+/** Full render pass */
+function render() { renderPieces(); updateUI(); }
+
+
+/* ══════════════════════════════════════════════════
+   §10  GAME LOGIC
+══════════════════════════════════════════════════ */
+
+/** Execute the human player's move */
+function executePlayerMove(fr,fc,tr,tc) {
+  state.history.push({ board:copyBoard(state.board), lastMove:state.lastMove });
+  const piece=state.board[fr][fc], captured=state.board[tr][tc];
+  state.board    = applyMove(state.board,[fr,fc],[tr,tc]);
+  state.lastMove = [{r:fr,c:fc},{r:tr,c:tc}];
+  state.selected = null; state.validMoves = [];
+  addMoveHistory(piece,fr,fc,tr,tc,state.playerColor,!!captured);
+
+  // Win condition: opponent General gone or no moves
+  const opp = aiColor();
+  if (!findGeneral(state.board,opp)||!getAllMoves(state.board,opp).length) {
+    state.gameOver = "Bạn thắng! 🎉 Xuất sắc!";
+    render(); return;
+  }
+  state.turn = opp;
+  render();
+  triggerAI();
+}
+
+/** Fire AI computation after brief delay (UI paints first) */
+function triggerAI() {
+  state.aiThinking = true;
+  updateUI();
+  setTimeout(() => {
+    const diff = document.getElementById("difficulty").value;
+    const move = getBestMove(state.board, state.turn, diff);
+
+    if (!move) {
+      state.gameOver   = "Bạn thắng! (AI hết nước đi) 🎉";
+      state.aiThinking = false;
+      render(); return;
+    }
+
+    state.history.push({ board:copyBoard(state.board), lastMove:state.lastMove });
+    const [fr,fc]=move.from, [tr,tc]=move.to;
+    const piece=state.board[fr][fc], captured=state.board[tr][tc];
+    state.board      = applyMove(state.board,move.from,move.to);
+    state.lastMove   = [{r:fr,c:fc},{r:tr,c:tc}];
+    state.aiThinking = false;
+    addMoveHistory(piece,fr,fc,tr,tc,aiColor(),!!captured);
+
+    // Win: player's General gone or no moves left
+    if (!findGeneral(state.board,state.playerColor)||!getAllMoves(state.board,state.playerColor).length) {
+      state.gameOver = "AI thắng! Thử lại nào 💪";
+      state.turn = state.playerColor;
+      render(); return;
+    }
+    state.turn = state.playerColor;
+    render();
+  }, 150);
+}
+
+/** Undo last 2 half-moves (player + AI) */
+function undoMove() {
+  if (state.history.length<2||state.aiThinking) return;
+  for (let i=0;i<2;i++) {
+    const s=state.history.pop();
+    if (s){state.board=s.board;state.lastMove=s.lastMove;}
+  }
+  const list=document.getElementById("history-list");
+  for (let i=0;i<2&&list.lastChild;i++) list.removeChild(list.lastChild);
+  if (!list.children.length)
+    list.innerHTML=`<div class="history-empty" id="history-empty">Chưa có nước đi…</div>`;
+  state.selected=null; state.validMoves=[];
+  state.turn=state.playerColor; state.gameOver=null;
+  render();
+}
+
+/** Start or restart the game */
+function newGame() {
+  state.board      = initBoard();
+  state.selected   = null; state.validMoves=[];
+  state.turn       = "red";   // Red always moves first (Xiangqi rule)
+  state.gameOver   = null; state.aiThinking=false;
+  state.history    = []; state.lastMove=null;
+  document.getElementById("history-list").innerHTML=
+    `<div class="history-empty" id="history-empty">Chưa có nước đi…</div>`;
+  render();
+
+  // If human plays Black → AI (Red) goes first automatically
+  if (state.playerColor === "black") {
+    setTimeout(() => triggerAI(), 500);
+  }
+}
+
+/** Change which side the player controls */
+function setPlayerColor(color) {
+  if (state.playerColor === color) return;
+
+  // Show flip overlay animation
+  const overlay = document.getElementById("flip-overlay");
+  overlay.classList.add("show");
+  setTimeout(() => overlay.classList.remove("show"), 700);
+
+  state.playerColor  = color;
+  state.boardFlipped = (color === "black");
+  updateSideButtons();
+  newGame();
+}
+
+
+/* ══════════════════════════════════════════════════
+   §11  EVENT HANDLERS
+══════════════════════════════════════════════════ */
+function onBoardClick(e) {
+  if (state.gameOver || state.aiThinking || state.turn !== state.playerColor) return;
+
+  const rect  = document.getElementById("board-wrap").getBoundingClientRect();
+  const vCol  = Math.round((e.clientX - rect.left  - PAD) / SZ);
+  const vRow  = Math.round((e.clientY - rect.top   - PAD) / SZ);
+  if (!inBounds(vRow, vCol)) return;
+
+  // Remap visual → board coordinates
+  const [row, col] = toBoard(vRow, vCol);
+
+  // ① Valid destination for selected piece → execute move
+  if (state.selected) {
+    const ok = state.validMoves.some(([mr,mc])=>mr===row&&mc===col);
+    if (ok) { executePlayerMove(state.selected[0],state.selected[1],row,col); return; }
+  }
+
+  // ② Click own piece → select it
+  const p = state.board[row]?.[col];
+  if (p && getColor(p)===state.playerColor) {
+    state.selected   = [row,col];
+    state.validMoves = getValidMoves(state.board,row,col);
+    render(); return;
+  }
+
+  // ③ Click elsewhere → deselect
+  state.selected=null; state.validMoves=[];
+  render();
+}
+
+
+/* ══════════════════════════════════════════════════
+   §12  STARTUP
+══════════════════════════════════════════════════ */
+window.addEventListener("DOMContentLoaded", () => {
+  // Size board
+  const bw = document.getElementById("board-wrap");
+  bw.style.width  = BW + "px";
+  bw.style.height = BH + "px";
+
+  drawBoardLines();
+  updateSideButtons();
+  render();
+
+  // Events
+  bw.addEventListener("click", onBoardClick);
+  document.getElementById("btn-new").addEventListener("click", newGame);
+  document.getElementById("btn-undo").addEventListener("click", undoMove);
+
+  // Keyboard shortcuts
+  document.addEventListener("keydown", e => {
+    if (e.key==="n"||e.key==="N") newGame();
+    if ((e.key==="z"||e.key==="Z")&&(e.ctrlKey||e.metaKey)) undoMove();
+    if (e.key==="r"||e.key==="R") setPlayerColor("red");
+    if (e.key==="b"||e.key==="B") setPlayerColor("black");
+  });
+});
+</script>
+</body>
+</html>
